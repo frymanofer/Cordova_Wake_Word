@@ -21,7 +21,7 @@
     "cordova-ios": "8.1.1",
     "cordova-speech": "^0.1.1",
     "cordova-voice2voice": "^0.1.2",
-    "cordova-wake-word": "^0.2.3",
+    "cordova-wake-word": "^0.2.4",
     "esbuild": "0.24.2"
   },
   "cordova": {
