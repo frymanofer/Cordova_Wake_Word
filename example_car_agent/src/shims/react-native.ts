@@ -79,4 +79,10 @@ if (typeof (globalThis as any).requestIdleCallback !== 'function') {
         setTimeout(cb, Math.min(opts?.timeout ?? 50, 50));
 }
 
-export default { Platform, Alert, Linking, PermissionsAndroid, AppState, NativeModules, DeviceEventEmitter, Share };
+// React Native's headless JS tasks (src/rn/wakeword/keepAlive.ts, the RN app's background listening): a web view has none and this
+// app never arms them, so registering does nothing.
+export const AppRegistry = {
+    registerHeadlessTask(_name: string, _task: unknown): void { /* no headless JS in a web view */ },
+};
+
+export default { Platform, Alert, Linking, PermissionsAndroid, AppState, NativeModules, DeviceEventEmitter, Share, AppRegistry };

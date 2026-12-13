@@ -30,6 +30,7 @@ import { loadConversationSettings, saveConversationSettings } from '../rn/conver
 import { conversationHint, conversationTapEnabled } from '../rn/conversation/hint';
 import { dropWakePhrase } from '../rn/conversation/wakePhrase';
 import { mergeSmartKeepPunct } from '../rn/stt';
+import { noteSentSpeech, withoutCarriedOver } from '../rn/conversation/carryOver';
 import { silenceFor } from '../rn/stt/endOfSpeech';
 import { defaultAudioRoutingConfig } from '../rn/wakeword';
 import RNFS from 'react-native-fs';
@@ -417,10 +418,13 @@ function withoutWakePhrase(text: string): string {
 }
 
 /** A partial or final transcript from speech recognition. The request is sent after the end-of-speech silence. */
-function onHeard(text: string) {
-    if (!state.inCar || !text.trim()) return;
+function onHeard(heard: string) {
+    if (!state.inCar || !heard.trim()) return;
     const phase = conversation.phase;
     if (phase === 'off' || phase === 'asleep') return;     // asleep: nothing heard counts until the wake word or a tap
+    // without the already-sent request the recognizer may still carry at its front (src/rn/conversation/carryOver.ts; as the RN app)
+    const text = withoutCarriedOver(heard);
+    if (!text.trim()) return;
     if (state.busy) {
         // the interrupt mode: words the agent isn't saying stop it and start the user's next request; else dropped
         if (!conversation.heardWhileBusy(text, spokenThisTurn)) return;
@@ -443,6 +447,7 @@ function sendHeard() {
     if (state.busy) { endOfSpeechTimer = setTimeout(sendHeard, 300); return; }   // the stopped reply is still ending
     const text = withoutWakePhrase(transcript);
     if (!text) return;   // only the wake phrase so far: the request is still to come
+    noteSentSpeech(transcript);   // the recognizer's text as sent, cut off its next results (carryOver.ts)
     transcript = '';
     void runTurn(text);
 }

@@ -1,11 +1,13 @@
 import RNFS from 'react-native-fs';
-import { Alert, NativeModules, Platform, Share } from 'react-native';
+import { Alert, NativeModules, PermissionsAndroid, Platform, Share } from 'react-native';
 import type SpeechType from 'react-native-davoice/speech';
 import type { AudioRoutingConfig as SpeechAudioRoutingConfig } from 'react-native-davoice/speech';
 import { disableDucking, enableDucking, createKeyWordRNBridgeInstance, setWakewordAudioRoutingConfig } from 'react-native-wakeword';
 import type { AudioRoutingConfig, KeyWordRNBridgeInstance } from 'react-native-wakeword';
 import type { AppModeChoice } from '../appflow';
 import { ensureMicPermission } from '../initialization';
+import { armKeepAlive } from './keepAlive';
+import { explainNotificationPermission } from '../redesign/NotificationExplainer';
 
 //
 //
@@ -338,6 +340,33 @@ export async function startWakewordDetection({
   await instance.pauseDetection(false);//Platform.OS === 'android' ? true : false);
   await sleep(100);
   console.log('Post pauseDetection');
+  await startBackgroundListening(instance);
+}
+
+// 1.0.3: background listening. Android mutes the microphone a few seconds after the app leaves the screen unless a microphone
+// foreground service runs (a notification shows it). The wake word library's service is started once, here, while the app is in
+// the foreground with the microphone permission (Android only allows it then); "Hey DaVoice" then works after Home and with the
+// screen off. iOS: nothing to do here (the "audio" background mode). Never stopped by the app: stopping it also stops detection.
+let backgroundListeningStarted = false;
+async function startBackgroundListening(instance: KeyWordRNBridgeInstance) {
+  if (Platform.OS !== 'android' || backgroundListeningStarted) return;
+  try {
+    // Android 13+: without this permission the service still runs, but its notification is hidden. Asked once, after a sentence
+    // that says why (2026-12-09 user: the bare system prompt was unclear).
+    if (Number(Platform.Version) >= 33) {
+      const granted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => false);
+      if (!granted) {
+        await explainNotificationPermission();
+        await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS).catch(() => undefined);
+      }
+    }
+    await instance.startForegroundService();
+    backgroundListeningStarted = true;
+    armKeepAlive();   // JS timers keep running while off screen (keepAlive.ts)
+    console.log('[WakeWord] microphone foreground service started (background listening)');
+  } catch (error) {
+    console.log('[WakeWord] could not start the microphone foreground service (listening stays foreground-only):', error);
+  }
 }
 
 export async function resumeWakewordDetection(instance: KeyWordRNBridgeInstance) {

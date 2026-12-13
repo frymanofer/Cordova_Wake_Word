@@ -31,6 +31,13 @@ await build({
         'react-native-davoice-llm': shim('react-native-davoice-llm.ts'),
         'react-native-wakeword': shim('react-native-wakeword.ts'),
     },
+    // Relative imports of React Native screens from the synced modules (src/rn) go to this app's shims.
+    plugins: [{
+        name: 'rn-screens',
+        setup(b) {
+            b.onResolve({ filter: /\/redesign\/NotificationExplainer$/ }, () => ({ path: shim('NotificationExplainer.ts') }));
+        },
+    }],
     loader: { '.mp3': 'file', '.png': 'file', '.jpg': 'file', '.json': 'json' },
     assetNames: 'assets/[name]',
     publicPath: 'js',
